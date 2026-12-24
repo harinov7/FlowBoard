@@ -1,20 +1,47 @@
-import { Link } from 'react-router-dom';
-import type { Project } from "./project.ts";
+import { useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { UserAuth } from "../context/AuthContext";
+import { removeCard, upsertCard } from "../lib/columns";
+import { focus, primaryButton } from "../lib/styles";
+import { LABELS, type Card } from "../lib/types";
+import { useBoard } from "../lib/useBoard";
+import CardModal from "./CardModal";
 
-const focus =
-    "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#172a3a]";
+export default function Kanban() {
+    const { boardId = "" } = useParams();
+    const { board, error, saveColumns } = useBoard(boardId);
+    const { session } = UserAuth();
+    const [editing, setEditing] = useState<{ columnId: string; card?: Card } | null>(null);
 
-const outlineButton =
-    `rounded-md border border-[#b9c6cf] bg-white px-3 py-1.5 text-sm font-medium text-[#172a3a] hover:bg-[#f3f6f8] ${focus}`;
+    if (!board) {
+        return (
+            <div className="p-8 text-sm">
+                <p>{error || "Memuat board..."}</p>
+                <Link to="/dashboard" className="underline">Kembali ke dashboard</Link>
+            </div>
+        );
+    }
 
-interface kanbanProps {
-    project: Project
-}
-
-export default function Kanban({ project }: kanbanProps) {
-    const allCards = project.columns.flatMap((column) => column.cards);
+    const columns = board.columns;
+    const allCards = columns.flatMap((column) => column.cards);
     const doneCount = allCards.filter((card) => card.completed).length;
-    const me = project.members[0];
+    const initials = (session?.user.email ?? "U").slice(0, 2).toUpperCase();
+
+    function addColumn() {
+        const title = window.prompt("Nama list baru")?.trim();
+        if (title) saveColumns([...columns, { id: crypto.randomUUID(), title, color: "#92978d", cards: [] }]);
+    }
+
+    function renameColumn(id: string, oldTitle: string) {
+        const title = window.prompt("Ganti nama list", oldTitle)?.trim();
+        if (title) saveColumns(columns.map((column) => (column.id === id ? { ...column, title } : column)));
+    }
+
+    function deleteColumn(id: string, title: string) {
+        if (window.confirm(`Hapus list "${title}" beserta kartunya?`)) {
+            saveColumns(columns.filter((column) => column.id !== id));
+        }
+    }
 
     return (
         <div className="min-h-dvh bg-[#e9eef1] font-['Schibsted_Grotesk',system-ui,sans-serif] text-[#172a3a]">
@@ -24,53 +51,20 @@ export default function Kanban({ project }: kanbanProps) {
                         <Link to="/dashboard" className={`text-[17px] font-bold tracking-tight ${focus}`}>
                             FlowBoard
                         </Link>
-                        <span className="text-sm text-[#5b6b78]">{project.workspace}</span>
                     </div>
 
-                    <div className="flex items-center gap-3">
-                        <button type="button" className={outlineButton}>
-                            Bagikan
-                        </button>
-                        {me && (
-                            <button
-                                type="button"
-                                aria-label="Profil pengguna"
-                                className={`flex h-8 w-8 items-center justify-center rounded-full text-[11px] font-semibold ${me.style} ${focus}`}
-                            >
-                                {me.initials}
-                            </button>
-                        )}
-                    </div>
+                    <span title={session?.user.email} className="flex h-8 w-8 items-center justify-center rounded-full bg-[#e7eee8] text-[11px] font-semibold text-[#426b50]">
+                        {initials}
+                    </span>
                 </nav>
             </header>
 
             <main className="mx-auto max-w-6xl px-5 pb-10 pt-8 sm:px-8">
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                    <div className="max-w-xl">
-                        <h1 className="text-3xl font-semibold leading-tight tracking-[-0.02em]">
-                            {project.title}
-                        </h1>
-                        <p className="mt-1.5 text-[15px] leading-6 text-[#5b6b78]">
-                            {project.description}
-                        </p>
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                        <div className="flex -space-x-2">
-                            {project.members.map((member) => (
-                                <span
-                                    key={member.initials}
-                                    className={`flex h-8 w-8 items-center justify-center rounded-full ring-2 ring-[#e9eef1] text-[11px] font-semibold ${member.style}`}
-                                >
-                                    {member.initials}
-                                </span>
-                            ))}
-                        </div>
-                        <button type="button" className={outlineButton}>
-                            Undang anggota
-                        </button>
-                    </div>
+                <div className="max-w-xl">
+                    <h1 className="text-3xl font-semibold leading-tight tracking-[-0.02em]">{board.title}</h1>
+                    <p className="mt-1.5 text-[15px] leading-6 text-[#5b6b78]">{board.description}</p>
                 </div>
+                {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
 
                 <div className="mt-7">
                     <div
@@ -78,12 +72,11 @@ export default function Kanban({ project }: kanbanProps) {
                         role="img"
                         aria-label={`${doneCount} dari ${allCards.length} kartu selesai`}
                     >
-                        {project.columns.map((column) => (
+                        {columns.map((column) => (
                             <span
-                                key={column.title}
+                                key={column.id}
                                 title={`${column.title}: ${column.cards.length} kartu`}
-                                className={`${column.dotColor}`}
-                                style={{ flexGrow: Math.max(column.cards.length, 0.25), flexBasis: 0 }}
+                                style={{ backgroundColor: column.color, flexGrow: Math.max(column.cards.length, 0.25), flexBasis: 0 }}
                             />
                         ))}
                     </div>
@@ -92,74 +85,46 @@ export default function Kanban({ project }: kanbanProps) {
                     </p>
                 </div>
 
-                <div className="mb-5 mt-6 flex flex-wrap items-center justify-between gap-3 border-b border-[#c9d3da]">
-                    <div role="tablist" className="flex items-center gap-5">
-                        <button
-                            type="button"
-                            role="tab"
-                            aria-selected="true"
-                            className={`-mb-px border-b-2 border-[#426b50] pb-2.5 text-sm font-semibold ${focus}`}
-                        >
-                            Board
-                        </button>
-                        <button
-                            type="button"
-                            role="tab"
-                            aria-selected="false"
-                            className={`-mb-px border-b-2 border-transparent pb-2.5 text-sm text-[#5b6b78] hover:text-[#172a3a] ${focus}`}
-                        >
-                            Tabel
-                        </button>
-                    </div>
-
-                    <div className="flex items-center gap-2 pb-2.5">
-                        <button type="button" className={outlineButton}>
-                            Filter
-                        </button>
-                        <button type="button" className={outlineButton}>
-                            Urutkan
-                        </button>
-                        <button
-                            type="button"
-                            className={`rounded-md bg-[#426b50] px-3 py-1.5 text-sm font-medium text-white hover:bg-[#365a43] ${focus}`}
-                        >
-                            Tambah kartu
-                        </button>
-                    </div>
+                <div className="mb-5 mt-6 flex justify-end border-b border-[#c9d3da] pb-2.5">
+                    <button type="button" className={primaryButton} disabled={columns.length === 0}
+                        onClick={() => setEditing({ columnId: columns[0].id })}>
+                        Tambah kartu
+                    </button>
                 </div>
 
                 <div className="overflow-x-auto pb-4">
                     <div className="flex min-w-max items-start gap-4">
-                        {project.columns.map((column) => (
+                        {columns.map((column) => (
                             <section
-                                key={column.title}
+                                key={column.id}
                                 aria-label={column.title}
                                 className="w-[292px] shrink-0 rounded-xl bg-[#dbe3e8] p-2.5"
                             >
                                 <div className="mb-2.5 flex items-center justify-between px-1.5 pt-1">
                                     <div className="flex items-center gap-2">
-                                        <span className={`h-2.5 w-2.5 rounded-full ${column.dotColor}`} />
+                                        <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: column.color }} />
                                         <h2 className="text-sm font-semibold">{column.title}</h2>
                                         <span className="text-sm tabular-nums text-[#5b6b78]">
                                             {column.cards.length}
                                         </span>
                                     </div>
-                                    <button
-                                        type="button"
-                                        aria-label={`Opsi kolom ${column.title}`}
-                                        className={`rounded px-1.5 text-lg leading-none text-[#5b6b78] hover:bg-[#cfd9e0] ${focus}`}
-                                    >
-                                        ···
-                                    </button>
+                                    <span className="flex gap-2 text-xs text-[#5b6b78]">
+                                        <button type="button" aria-label={`Ganti nama list ${column.title}`} className={focus} onClick={() => renameColumn(column.id, column.title)}>Ubah</button>
+                                        <button type="button" aria-label={`Hapus list ${column.title}`} className={`hover:text-red-600 ${focus}`} onClick={() => deleteColumn(column.id, column.title)}>Hapus</button>
+                                    </span>
                                 </div>
 
                                 <div className="space-y-2">
                                     {column.cards.map((card) => (
                                         <article
                                             key={card.id}
-                                            className="rounded-lg border border-[#c9d3da] bg-white p-3.5 hover:border-[#93a5b2]"
+                                            tabIndex={0}
+                                            role="button"
+                                            onClick={() => setEditing({ columnId: column.id, card })}
+                                            onKeyDown={(e) => e.key === "Enter" && setEditing({ columnId: column.id, card })}
+                                            className="cursor-pointer rounded-lg border border-[#c9d3da] bg-white p-3.5 hover:border-[#93a5b2]"
                                         >
-                                            <span className={`inline-block rounded px-2 py-0.5 text-xs font-medium ${card.labelStyle}`}>
+                                            <span className={`inline-block rounded px-2 py-0.5 text-xs font-medium ${LABELS[card.label]}`}>
                                                 {card.label}
                                             </span>
 
@@ -183,15 +148,10 @@ export default function Kanban({ project }: kanbanProps) {
                                                     </span>
                                                 ) : (
                                                     <span className="tabular-nums">
-                                                        {card.dueDate ? `Tenggat ${card.dueDate}` : ""}
+                                                        {card.dueDate ? `Tenggat ${new Date(card.dueDate).toLocaleDateString("id-ID", { day: "numeric", month: "short" })}` : ""}
                                                     </span>
                                                 )}
 
-                                                {card.assignee && (
-                                                    <span className={`flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-semibold ${card.assignee.style}`}>
-                                                        {card.assignee.initials}
-                                                    </span>
-                                                )}
                                             </div>
                                         </article>
                                     ))}
@@ -199,6 +159,7 @@ export default function Kanban({ project }: kanbanProps) {
 
                                 <button
                                     type="button"
+                                    onClick={() => setEditing({ columnId: column.id })}
                                     className={`mt-2 w-full rounded-md px-2.5 py-2 text-left text-sm text-[#5b6b78] hover:bg-[#cfd9e0] hover:text-[#172a3a] ${focus}`}
                                 >
                                     + Tambah kartu
@@ -208,6 +169,7 @@ export default function Kanban({ project }: kanbanProps) {
 
                         <button
                             type="button"
+                            onClick={addColumn}
                             className={`w-[292px] shrink-0 rounded-xl border-2 border-dashed border-[#b0bfc9] py-3 text-sm font-medium text-[#5b6b78] hover:border-[#8fa1ae] hover:text-[#172a3a] ${focus}`}
                         >
                             + Tambah list
@@ -215,6 +177,17 @@ export default function Kanban({ project }: kanbanProps) {
                     </div>
                 </div>
             </main>
+
+            {editing && (
+                <CardModal
+                    card={editing.card}
+                    columnId={editing.columnId}
+                    columns={columns}
+                    onClose={() => setEditing(null)}
+                    onSave={(card, columnId) => saveColumns(upsertCard(columns, card, columnId))}
+                    onDelete={(cardId) => saveColumns(removeCard(columns, cardId))}
+                />
+            )}
         </div>
     );
 }
