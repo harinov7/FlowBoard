@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { UserAuth } from "../context/AuthContext";
-import { removeCard, upsertCard } from "../lib/columns";
+import { moveCard, removeCard, upsertCard } from "../lib/columns";
 import { focus, primaryButton } from "../lib/styles";
 import { LABELS, type Card } from "../lib/types";
 import { useBoard } from "../lib/useBoard";
@@ -12,6 +12,13 @@ export default function Kanban() {
     const { board, error, saveColumns } = useBoard(boardId);
     const { session } = UserAuth();
     const [editing, setEditing] = useState<{ columnId: string; card?: Card } | null>(null);
+
+    function handleDrop(e: React.DragEvent, columnId: string, beforeId?: string) {
+        e.preventDefault();
+        e.stopPropagation();
+        const cardId = e.dataTransfer.getData("text/card");
+        if (cardId && board) saveColumns(moveCard(board.columns, cardId, columnId, beforeId));
+    }
 
     if (!board) {
         return (
@@ -98,6 +105,8 @@ export default function Kanban() {
                             <section
                                 key={column.id}
                                 aria-label={column.title}
+                                onDragOver={(e) => e.preventDefault()}
+                                onDrop={(e) => handleDrop(e, column.id)}
                                 className="w-[292px] shrink-0 rounded-xl bg-[#dbe3e8] p-2.5"
                             >
                                 <div className="mb-2.5 flex items-center justify-between px-1.5 pt-1">
@@ -120,6 +129,9 @@ export default function Kanban() {
                                             key={card.id}
                                             tabIndex={0}
                                             role="button"
+                                            draggable
+                                            onDragStart={(e) => e.dataTransfer.setData("text/card", card.id)}
+                                            onDrop={(e) => handleDrop(e, column.id, card.id)}
                                             onClick={() => setEditing({ columnId: column.id, card })}
                                             onKeyDown={(e) => e.key === "Enter" && setEditing({ columnId: column.id, card })}
                                             className="cursor-pointer rounded-lg border border-[#c9d3da] bg-white p-3.5 hover:border-[#93a5b2]"
