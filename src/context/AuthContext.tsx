@@ -9,7 +9,7 @@ type AuthResult =
 // 1. Definisikan tipe data untuk Context yang lengkap
 interface AuthContextType {
     session: Session | null | undefined;
-    signUpNewUser: (email: string, password: string) => Promise<AuthResult>;
+    signUpNewUser: (name: string, email: string, password: string) => Promise<AuthResult>;
     signInUser: (email: string, password: string) => Promise<AuthResult>;
     signOut: () => Promise<void>;
     signWithGoogle: () => Promise<AuthResult>;
@@ -39,8 +39,8 @@ export function AuthContextProvider({ children }: { children: ReactNode }) {
     }, []);
 
     // 4. Tambahkan parameter email dan password ke fungsi signUp
-    async function signUpNewUser(email: string, password: string): Promise<AuthResult> {
-        const { data, error } = await supabase.auth.signUp({ email, password });
+    async function signUpNewUser(name: string, email: string, password: string): Promise<AuthResult> {
+        const { data, error } = await supabase.auth.signUp({ email, password, options: { data: { full_name: name } } });
         if (error) {
             console.error("There was a problem signing up: ", error);
             return { success: false, error };

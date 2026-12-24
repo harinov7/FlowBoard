@@ -37,7 +37,7 @@ export default function Kanban() {
     const columns = board.columns;
     const allCards = columns.flatMap((column) => column.cards);
     const doneCount = allCards.filter((card) => card.completed).length;
-    const initials = (session?.user.email ?? "U").slice(0, 2).toUpperCase();
+    const initials = (session?.user.user_metadata.full_name ?? session?.user.email ?? "U").slice(0, 2).toUpperCase();
 
     // filter dan urutan cuma untuk tampilan, data aslinya tidak diubah
     const visibleColumns = columns.map((column) => {

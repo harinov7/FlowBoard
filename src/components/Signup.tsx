@@ -11,6 +11,7 @@ const providerButton =
 const stageColors = ["bg-[#92978d]", "bg-[#b18b4a]", "bg-[#66816c]", "bg-[#426b50]"];
 
 interface error {
+    name: string;
     email: string;
     password: string;
     missing: string;
@@ -18,9 +19,10 @@ interface error {
 
 export default function Signup() {
 
+    const [name, setName] = useState<string>('');
     const [email, setEmail] = useState<string>('');
     const [password, setPassword] = useState<string>('');
-    const [error, setError] = useState<error>({ email: "", password: "", missing: "" });
+    const [error, setError] = useState<error>({ name: "", email: "", password: "", missing: "" });
     const [loading, setLoading] = useState<boolean>(false);
 
     const navigate = useNavigate()
@@ -30,15 +32,16 @@ export default function Signup() {
         e.preventDefault()
 
         const newErrors: error = {
+            name: name.trim() ? "" : "Nama belum diisi",
             email: email.trim() ? "" : "Email belum diisi",
             password: password.trim() ? "" : "Password belum diisi",
             missing: "",
         };
         setError(newErrors);
-        if (newErrors.email || newErrors.password) return;
+        if (newErrors.name || newErrors.email || newErrors.password) return;
 
         setLoading(true)
-        const result = await signUpNewUser(email, password);
+        const result = await signUpNewUser(name.trim(), email, password);
         setLoading(false)
 
         if (!result.success) {
@@ -54,7 +57,7 @@ export default function Signup() {
         setLoading(true)
         const result = await signWithGoogle()
         if (!result.success) {
-            setError({ email: "", password: "", missing: result.error.message });
+            setError({ name: "", email: "", password: "", missing: result.error.message });
             setLoading(false)
         }
     }
@@ -81,6 +84,21 @@ export default function Signup() {
                     </p>
 
                     <form onSubmit={handleSignUp} className="mt-4">
+                        <label htmlFor="nameInput" className="text-sm font-medium">
+                            Nama
+                        </label>
+                        <span className='text-red-500'>*</span>
+                        <input
+                            onChange={(e: React.ChangeEvent<HTMLInputElement>) => setName(e.target.value)}
+                            type="text"
+                            id="nameInput"
+                            autoComplete="name"
+                            maxLength={50}
+                            placeholder="Nama kamu"
+                            className="mt-1.5 h-10 w-full rounded-md border border-[#b9c6cf] bg-white px-3 text-[15px] placeholder:text-[#8a99a5] focus:border-[#426b50] focus:outline focus:outline-1 focus:outline-[#426b50]"
+                        />
+                        {error.name && <p className="text-red-600">{error.name}</p>}
+
                         <label htmlFor="emailInput" className="text-sm font-medium">
                             Email
                         </label>
