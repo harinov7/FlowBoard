@@ -1,37 +1,58 @@
 import { useNavigate, Link } from "react-router-dom";
-import type { Board } from "./project";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { UserAuth } from "../context/AuthContext";
+import { createBoard, deleteBoard, getBoards, updateBoard } from "../lib/boards";
+import type { Board, BoardInput } from "../lib/types";
+import BoardModal from "./BoardModal";
 
-export default function Dashboard({ boards }: { boards: Board[] }) {
+export default function Dashboard() {
+    const navigate = useNavigate();
+    const { session, signOut } = UserAuth();
 
-    const navigate = useNavigate()
+    const [boards, setBoards] = useState<Board[]>([]);
+    const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+    const [profileOpen, setProfileOpen] = useState(false);
+    const [modal, setModal] = useState<"new" | Board | null>(null);
 
-    const [profile, setProfile] = useState<ReactNode>();
-    const [profileToggle, setProfileToggle] = useState<boolean>(false);
+    const name: string = session?.user.user_metadata.full_name ?? session?.user.email ?? "User";
+    const initials = name.slice(0, 2).toUpperCase();
 
-    function handleClickProfile() {
-        setProfileToggle(!profileToggle)
-        setProfile(
-            <div className="relative hover:cursor-pointer">
-                <div className="absolute whitespace-nowrap -left-7 md:-left-4 top-2 bg-white text-sm font-medium px-2 py-1 border border-[#dedfd9] rounded-md hover:bg-[#f8f8f6]">
-                    <button onClick={handleSignOut}>Sign Out</button>
-                </div>
-            </div>
-        )
+    useEffect(() => {
+        getBoards()
+            .then((data) => {
+                setBoards(data);
+                setStatus("ready");
+            })
+            .catch((err) => {
+                console.error(err);
+                setStatus("error");
+            });
+    }, []);
+
+    async function handleSave(value: BoardInput) {
+        if (modal === "new") {
+            const board = await createBoard(value);
+            navigate(`/dashboard/${board.id}`);
+        } else if (modal) {
+            await updateBoard(modal.id, value);
+            setBoards(await getBoards());
+        }
     }
 
-    const { signOut } = UserAuth()
-
-    async function handleSignOut(e: React.MouseEvent<HTMLButtonElement>) {
-        e.preventDefault()
-
+    async function handleDelete(board: Board) {
+        if (!window.confirm(`Hapus board "${board.title}" beserta semua kartunya?`)) return;
         try {
-            await signOut()
-            navigate("/")
+            await deleteBoard(board.id);
+            setBoards((list) => list.filter((item) => item.id !== board.id));
         } catch (err) {
-            console.error(err)
+            console.error(err);
+            window.alert("Gagal menghapus board.");
         }
+    }
+
+    async function handleSignOut() {
+        await signOut();
+        navigate("/signin");
     }
 
     return (
@@ -48,18 +69,22 @@ export default function Dashboard({ boards }: { boards: Board[] }) {
                     </Link>
 
                     <div className="flex items-center gap-3">
-                        <button className="rounded-md border border-[#dedfd9] px-3 py-2 text-sm font-medium text-[#454941] hover:bg-[#f8f8f6]">
+                        <button type="button" onClick={() => setModal("new")} className="rounded-md border border-[#dedfd9] px-3 py-2 text-sm font-medium text-[#454941] hover:bg-[#f8f8f6]">
                             + Buat board
                         </button>
-                        <div>
+                        <div className="relative">
                             <button
-                                onClick={handleClickProfile}
+                                onClick={() => setProfileOpen(!profileOpen)}
                                 aria-label="Profil pengguna"
                                 className="flex h-9 w-9 items-center justify-center rounded-full bg-[#e7eee8] text-xs font-semibold text-[#426b50] hover:cursor-pointer"
                             >
-                                FA
+                                {initials}
                             </button>
-                            {profileToggle && profile}
+                            {profileOpen && (
+                                <button type="button" onClick={handleSignOut} className="absolute right-0 top-11 whitespace-nowrap rounded-md border border-[#dedfd9] bg-white px-3 py-1.5 text-sm font-medium hover:bg-[#f8f8f6]">
+                                    Sign Out
+                                </button>
+                            )}
                         </div>
 
                     </div>
@@ -72,13 +97,13 @@ export default function Dashboard({ boards }: { boards: Board[] }) {
                     <div className="flex flex-wrap items-center justify-between gap-4">
                         <div>
                             <h1 className="text-2xl font-semibold tracking-tight">
-                                Fadhil&apos;s Workspace
+                                Workspace {name}
                             </h1>
                             <p className="mt-1 text-sm text-[#777b73]">
                                 Semua board proyekmu, dalam satu tempat.
                             </p>
                         </div>
-                        <button className="rounded-md bg-[#426b50] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#365940]">
+                        <button type="button" onClick={() => setModal("new")} className="rounded-md bg-[#426b50] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#365940]">
                             + Buat board
                         </button>
                     </div>
@@ -91,60 +116,54 @@ export default function Dashboard({ boards }: { boards: Board[] }) {
                     </span>
                 </div>
 
+                {status === "loading" && <p className="text-sm text-[#777b73]">Memuat board...</p>}
+                {status === "error" && (
+                    <p role="alert" className="text-sm text-red-600">
+                        Gagal memuat board. Pastikan supabase/schema.sql sudah dijalankan.
+                    </p>
+                )}
+
                 <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                     {boards.map((board) => (
-                        <button
-                            key={board.id}
-                            type="button"
-                            onClick={() => navigate(`/dashboard/${board.id}`)}
-                            className="group overflow-hidden rounded-lg border border-[#e4e5df] bg-white text-left transition hover:border-[#c8cec6] hover:shadow-sm"
-                        >
-                            <div className={`h-24 ${board.backgroundDashboard} p-4`}>
-                                <div className="flex h-full items-end gap-1.5 opacity-80">
-                                    <span className={`h-8 w-1/4 rounded-t ${board.accent}`} />
-                                    <span className={`h-12 w-1/4 rounded-t ${board.accent} opacity-75`} />
-                                    <span className={`h-6 w-1/4 rounded-t ${board.accent} opacity-55`} />
+                        <article key={board.id} className="overflow-hidden rounded-lg border border-[#e4e5df] bg-white transition hover:border-[#c8cec6] hover:shadow-sm">
+                            <Link to={`/dashboard/${board.id}`} className="group block">
+                                <div className="flex h-24 items-end gap-1.5 p-4" style={{ backgroundColor: board.background }}>
+                                    {["h-8", "h-12 opacity-75", "h-6 opacity-55"].map((size) => (
+                                        <span key={size} className={`w-1/4 rounded-t ${size}`} style={{ backgroundColor: board.accent }} />
+                                    ))}
                                 </div>
-                            </div>
-
-                            <div className="p-4">
-                                <h3 className="font-semibold text-[#292c27] group-hover:text-[#426b50]">
-                                    {board.titleDashboard}
-                                </h3>
-                                <p className="mt-1 min-h-10 text-sm leading-5 text-[#777b73]">
-                                    {board.descriptionDashboard}
-                                </p>
-
-                                <div className="mt-4 flex items-center justify-between border-t border-[#f0f0ed] pt-3">
-                                    <span className="text-xs text-[#858980]">
-                                        {board.updated}
-                                    </span>
-                                    <span className="flex -space-x-1.5">
-                                        {board.membersDashboard.map((member, index) => (
-                                            <span
-                                                key={`${board.titleDashboard}-${member}`}
-                                                className={`flex h-7 w-7 items-center justify-center rounded-full border-2 border-white text-[9px] font-semibold ${index % 2 === 0
-                                                    ? "bg-[#e7eee8] text-[#426b50]"
-                                                    : "bg-[#eee9e2] text-[#78684f]"
-                                                    }`}
-                                            >
-                                                {member}
-                                            </span>
-                                        ))}
-                                    </span>
+                                <div className="px-4 pt-4">
+                                    <h3 className="font-semibold text-[#292c27] group-hover:text-[#426b50]">{board.title}</h3>
+                                    <p className="mt-1 min-h-10 text-sm leading-5 text-[#777b73]">{board.description}</p>
                                 </div>
+                            </Link>
+                            <div className="mx-4 mt-4 flex items-center justify-between border-t border-[#f0f0ed] py-3 text-xs text-[#858980]">
+                                <span>Diperbarui {new Date(board.updated_at).toLocaleDateString("id-ID")}</span>
+                                <span className="flex gap-3">
+                                    <button type="button" className="hover:text-[#426b50]" onClick={() => setModal(board)}>Edit</button>
+                                    <button type="button" className="hover:text-red-600" onClick={() => handleDelete(board)}>Hapus</button>
+                                </span>
                             </div>
-                        </button>
+                        </article>
                     ))}
                 </section>
 
                 <button
                     type="button"
+                    onClick={() => setModal("new")}
                     className="mt-4 flex min-h-28 w-full items-center justify-center rounded-lg border border-dashed border-[#d8dad3] text-sm font-medium text-[#777b73] hover:border-[#aeb8ae] hover:bg-white"
                 >
                     + Buat board baru
                 </button>
             </main>
+
+            {modal && (
+                <BoardModal
+                    initial={modal === "new" ? undefined : modal}
+                    onClose={() => setModal(null)}
+                    onSubmit={handleSave}
+                />
+            )}
         </div>
     );
 }
