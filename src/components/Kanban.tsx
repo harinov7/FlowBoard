@@ -2,16 +2,21 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { UserAuth } from "../context/AuthContext";
 import { moveCard, removeCard, upsertCard } from "../lib/columns";
-import { focus, primaryButton } from "../lib/styles";
+import { focus, outlineButton, primaryButton } from "../lib/styles";
 import { LABELS, type Card } from "../lib/types";
 import { useBoard } from "../lib/useBoard";
 import CardModal from "./CardModal";
+import CardTable from "./CardTable";
 
 export default function Kanban() {
     const { boardId = "" } = useParams();
     const { board, error, saveColumns } = useBoard(boardId);
     const { session } = UserAuth();
     const [editing, setEditing] = useState<{ columnId: string; card?: Card } | null>(null);
+
+    const [view, setView] = useState<"board" | "table">("board");
+    const [filter, setFilter] = useState("");
+    const [sortByDate, setSortByDate] = useState(false);
 
     function handleDrop(e: React.DragEvent, columnId: string, beforeId?: string) {
         e.preventDefault();
@@ -33,6 +38,13 @@ export default function Kanban() {
     const allCards = columns.flatMap((column) => column.cards);
     const doneCount = allCards.filter((card) => card.completed).length;
     const initials = (session?.user.email ?? "U").slice(0, 2).toUpperCase();
+
+    // filter dan urutan cuma untuk tampilan, data aslinya tidak diubah
+    const visibleColumns = columns.map((column) => {
+        const cards = column.cards.filter((card) => !filter || card.label === filter);
+        if (sortByDate) cards.sort((a, b) => (a.dueDate || "9999").localeCompare(b.dueDate || "9999"));
+        return { ...column, cards };
+    });
 
     function addColumn() {
         const title = window.prompt("Nama list baru")?.trim();
@@ -92,16 +104,37 @@ export default function Kanban() {
                     </p>
                 </div>
 
-                <div className="mb-5 mt-6 flex justify-end border-b border-[#c9d3da] pb-2.5">
+                <div className="mb-5 mt-6 flex flex-wrap items-center justify-between gap-3 border-b border-[#c9d3da] pb-2.5">
+                    <div role="tablist" className="flex gap-5">
+                        {(["board", "table"] as const).map((item) => (
+                            <button key={item} type="button" role="tab" aria-selected={view === item} onClick={() => setView(item)}
+                                className={`text-sm ${view === item ? "font-semibold underline decoration-[#426b50] decoration-2 underline-offset-8" : "text-[#5b6b78]"} ${focus}`}>
+                                {item === "board" ? "Board" : "Tabel"}
+                            </button>
+                        ))}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                    <select aria-label="Filter label" className={outlineButton} value={filter} onChange={(e) => setFilter(e.target.value)}>
+                        <option value="">Semua label</option>
+                        {Object.keys(LABELS).map((label) => <option key={label}>{label}</option>)}
+                    </select>
+                    <button type="button" aria-pressed={sortByDate} className={outlineButton} onClick={() => setSortByDate(!sortByDate)}>
+                        {sortByDate ? "Urut: tenggat" : "Urut: manual"}
+                    </button>
                     <button type="button" className={primaryButton} disabled={columns.length === 0}
                         onClick={() => setEditing({ columnId: columns[0].id })}>
                         Tambah kartu
                     </button>
+                    </div>
                 </div>
 
+                {view === "table" ? (
+                    <CardTable columns={visibleColumns} onOpen={(columnId, card) => setEditing({ columnId, card })} />
+                ) : (
                 <div className="overflow-x-auto pb-4">
                     <div className="flex min-w-max items-start gap-4">
-                        {columns.map((column) => (
+                        {visibleColumns.map((column) => (
                             <section
                                 key={column.id}
                                 aria-label={column.title}
@@ -188,6 +221,7 @@ export default function Kanban() {
                         </button>
                     </div>
                 </div>
+                )}
             </main>
 
             {editing && (
