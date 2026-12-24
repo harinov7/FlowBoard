@@ -1,14 +1,18 @@
 import { createContext, useEffect, useState, useContext, type ReactNode } from 'react';
 import { supabase } from '../supabaseClient';
-import type { Session } from '@supabase/supabase-js';
+import type { AuthError, Session } from '@supabase/supabase-js';
+
+type AuthResult =
+    | { success: true; needsConfirmation?: boolean }
+    | { success: false; error: AuthError | Error };
 
 // 1. Definisikan tipe data untuk Context yang lengkap
 interface AuthContextType {
     session: Session | null | undefined;
-    signUpNewUser: (email: string, password: string) => Promise<{ success: boolean; data?: any; error?: any }>;
-    signInUser: (email: string, password: string) => Promise<{ success: boolean; data?: any, error?: any }>;
+    signUpNewUser: (email: string, password: string) => Promise<AuthResult>;
+    signInUser: (email: string, password: string) => Promise<AuthResult>;
     signOut: () => Promise<void>;
-    signWithGoogle: () => Promise<{ success: boolean; data?: any, error?: any }>;
+    signWithGoogle: () => Promise<AuthResult>;
     // karena fungsinya menghubungi internet (asinkronus), dia akan mengembalikan sebuah Promise yang berisi objek hasil (success, data, atau error).
 }
 
@@ -35,17 +39,18 @@ export function AuthContextProvider({ children }: { children: ReactNode }) {
     }, []);
 
     // 4. Tambahkan parameter email dan password ke fungsi signUp
-    async function signUpNewUser(email: string, password: string) {
+    async function signUpNewUser(email: string, password: string): Promise<AuthResult> {
         const { data, error } = await supabase.auth.signUp({ email, password });
         if (error) {
             console.error("There was a problem signing up: ", error);
             return { success: false, error };
         }
-        return { success: true, data };
+        // kalau konfirmasi email aktif, session belum ada setelah daftar
+        return { success: true, needsConfirmation: !data.session };
     }
 
-    async function signWithGoogle() {
-        const { data, error } = await supabase.auth.signInWithOAuth({
+    async function signWithGoogle(): Promise<AuthResult> {
+        const { error } = await supabase.auth.signInWithOAuth({
             provider: "google", // artinya login pakai provider google
             options: {
                 redirectTo: `${window.location.origin}/dashboard`, // biar langsung redirect ke dashboard
@@ -60,13 +65,13 @@ export function AuthContextProvider({ children }: { children: ReactNode }) {
             return { success: false, error };
         }
 
-        return { success: true, data };
+        return { success: true };
     }
 
     // Sign in
-    async function signInUser(email: string, password: string) {
+    async function signInUser(email: string, password: string): Promise<AuthResult> {
         try {
-            const { data, error } = await supabase.auth.signInWithPassword({
+            const { error } = await supabase.auth.signInWithPassword({
                 email,
                 password
             })
@@ -75,11 +80,11 @@ export function AuthContextProvider({ children }: { children: ReactNode }) {
                 console.error("sign in error occured: ", error)
                 return { success: false, error: error }
             }
-            return { success: true, data }
+            return { success: true }
 
         } catch (error) {
             console.error("an error occured", error)
-            return { success: false, error: error }
+            return { success: false, error: error as Error }
         }
     }
 
@@ -87,7 +92,7 @@ export function AuthContextProvider({ children }: { children: ReactNode }) {
     async function signOut() {
         const { error } = await supabase.auth.signOut();
         if (error) {
-            console.error("There was a problem signing up: ", error);
+            console.error("There was a problem signing out: ", error);
         }
     }
 

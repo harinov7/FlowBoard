@@ -1,4 +1,4 @@
-import React, { useState, type ReactNode } from 'react';
+import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom'
 import { UserAuth } from '../context/AuthContext';
 
@@ -10,22 +10,17 @@ const providerButton =
 
 const stageColors = ["bg-[#92978d]", "bg-[#b18b4a]", "bg-[#66816c]", "bg-[#426b50]"];
 
-interface result {
-    success: boolean;
-    data?: any;
-    error?: any
-}
-
 interface error {
     email: string;
     password: string;
+    missing: string;
 }
 
 export default function Signup() {
 
     const [email, setEmail] = useState<string>('');
     const [password, setPassword] = useState<string>('');
-    const [error, setError] = useState<error>({ email: "", password: "" });
+    const [error, setError] = useState<error>({ email: "", password: "", missing: "" });
     const [loading, setLoading] = useState<boolean>(false);
 
     const navigate = useNavigate()
@@ -33,42 +28,33 @@ export default function Signup() {
 
     async function handleSignUp(e: React.SubmitEvent<HTMLFormElement>) {
         e.preventDefault()
+
+        const newErrors: error = {
+            email: email.trim() ? "" : "Email belum diisi",
+            password: password.trim() ? "" : "Password belum diisi",
+            missing: "",
+        };
+        setError(newErrors);
+        if (newErrors.email || newErrors.password) return;
+
         setLoading(true)
+        const result = await signUpNewUser(email, password);
+        setLoading(false)
 
-        const newErrors: error = { email: "", password: "" }
-
-        if (email.trim().length === 0) {
-            newErrors.email = "you didn't pass the email yet";
-        }
-        if (password.trim().length === 0) {
-            newErrors.password = "you didn't pass the password yet";
-        }
-        setError(newErrors)
-
-        try {
-            const result: result = await signUpNewUser(email, password);
-
-            if (result.success) {
-                navigate("/dashboard")
-            }
-        } catch (error) {
-            console.error("an error occured: ", error)
-        } finally {
-            setLoading(false)
+        if (!result.success) {
+            setError({ ...newErrors, missing: result.error.message });
+        } else if (result.needsConfirmation) {
+            setError({ ...newErrors, missing: "Cek emailmu untuk konfirmasi, lalu sign in." });
+        } else {
+            navigate("/dashboard");
         }
     }
 
-    async function handleSignUpWithGoogle(e: React.MouseEvent<HTMLButtonElement>) {
-        e.preventDefault()
+    async function handleSignUpWithGoogle() {
         setLoading(true)
-        try {
-            const result = await signWithGoogle()
-            if (!result.success) {
-                setLoading(false)
-            }
-        } catch (err) {
-            console.error(err)
-        } finally {
+        const result = await signWithGoogle()
+        if (!result.success) {
+            setError({ email: "", password: "", missing: result.error.message });
             setLoading(false)
         }
     }
@@ -109,7 +95,7 @@ export default function Signup() {
                         />
                         {error.email && <p className="text-red-600">{error.email}</p>}
 
-                        <label htmlFor="emailInput" className="text-sm font-medium">
+                        <label htmlFor="passwordInput" className="text-sm font-medium">
                             Password
                         </label>
                         <span className='text-red-500'>*</span>
@@ -124,10 +110,12 @@ export default function Signup() {
 
                         <button
                             type="submit"
+                            disabled={loading}
                             className={`mt-4 w-full rounded-md bg-[#426b50] px-3 py-2.5 text-sm font-medium text-white hover:bg-[#365a43] ${focus}`}
                         >
-                            Continue
+                            {loading ? "Memproses..." : "Continue"}
                         </button>
+                        {error.missing && <p className="text-red-600">{error.missing}</p>}
                     </form>
 
                     <div className="my-6 flex items-center gap-3 text-xs text-[#5b6b78]">

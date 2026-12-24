@@ -10,12 +10,6 @@ const providerButton =
 
 const stageColors = ["bg-[#92978d]", "bg-[#b18b4a]", "bg-[#66816c]", "bg-[#426b50]"];
 
-interface result {
-    success: boolean;
-    data?: any;
-    error?: any
-}
-
 interface error {
     email: string;
     password: string;
@@ -32,52 +26,38 @@ export default function Signin() {
     const navigate = useNavigate()
     const { signInUser, signWithGoogle } = UserAuth()
 
-    async function handleSignIn(e: React.FormEvent<HTMLFormElement>) {
+    async function handleSignIn(e: React.SubmitEvent<HTMLFormElement>) {
         e.preventDefault()
+
+        const newErrors: error = {
+            email: email.trim() ? "" : "Email belum diisi",
+            password: password.trim() ? "" : "Password belum diisi",
+            missing: "",
+        };
+        setError(newErrors);
+        if (newErrors.email || newErrors.password) return;
+
         setLoading(true)
+        const result = await signInUser(email, password);
+        setLoading(false)
 
-        const newErrors: error = { email: "", password: "", missing: "" };
-
-        if (email.trim().length === 0) {
-            newErrors.email = "you didn't pass the email yet";
+        if (!result.success) {
+            setError({ ...newErrors, missing: "Email atau password salah" });
+        } else if (result.needsConfirmation) {
+            setError({ ...newErrors, missing: "Cek emailmu untuk konfirmasi, lalu sign in." });
+        } else {
+            navigate("/dashboard");
         }
-        if (password.trim().length === 0) {
-            newErrors.password = "you didn't pass the password yet";
-        }
+    }
 
-        try {
-            const result: result = await signInUser(email, password);
-
-            if (result.success) {
-                navigate("/dashboard")
-            }
-            if (!newErrors.email && !newErrors.password && result.error) {
-                newErrors.missing = "Invalid credential"
-            }
-
-            setError(newErrors);
-        } catch (err) {
-            console.error("an error occured: ", err)
-        } finally {
+    async function handleSignUpWithGoogle() {
+        setLoading(true)
+        const result = await signWithGoogle()
+        if (!result.success) {
+            setError({ email: "", password: "", missing: result.error.message });
             setLoading(false)
         }
-
-        console.log(error)
     }
-    async function handleSignUpWithGoogle(e: React.MouseEvent<HTMLButtonElement>) {
-            e.preventDefault()
-            setLoading(true)
-            try {
-                const result = await signWithGoogle()
-                if (!result.success) {
-                    setLoading(false)
-                }
-            } catch (err) {
-                console.error(err)
-            } finally {
-                setLoading(false)
-            }
-        }
 
     return (
         <div className="flex min-h-dvh flex-col items-center justify-center bg-[#e9eef1] px-5 py-10 font-['Schibsted_Grotesk',system-ui,sans-serif] text-[#172a3a]">
@@ -130,9 +110,10 @@ export default function Signin() {
 
                         <button
                             type="submit"
+                            disabled={loading}
                             className={`mt-4 w-full rounded-md bg-[#426b50] px-3 py-2.5 text-sm font-medium text-white hover:bg-[#365a43] ${focus}`}
                         >
-                            Continue
+                            {loading ? "Memproses..." : "Continue"}
                         </button>
                         {error.missing && <p className="text-red-600">{error.missing}</p>}
                     </form>
